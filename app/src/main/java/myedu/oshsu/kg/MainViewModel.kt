@@ -94,7 +94,6 @@ class MainViewModel : ViewModel() {
     var profileData by mutableStateOf<StudentInfoResponse?>(null)
     var payStatus by mutableStateOf<PayStatusResponse?>(null)
     var newsList by mutableStateOf<List<NewsItem>>(emptyList())
-    var verify2FAStatus by mutableStateOf<Verify2FAResponse?>(null)
 
     // --- TUITION STATE ---
     var showTuitionSheet by mutableStateOf(false)
@@ -386,7 +385,7 @@ class MainViewModel : ViewModel() {
             .filter { isContractTuitionType(it) }
             .flatMap { item ->
                 (item.payment ?: emptyList()).map { payment ->
-                    payment.copy(sourcePaymentTypeId = item.id)
+                    payment.copy(sourcePaymentTypeId = payment.id_payment_type ?: item.id)
                 }
             }
             .sortedByDescending { it.id_semester ?: 0 }
@@ -394,14 +393,20 @@ class MainViewModel : ViewModel() {
             .filter { isTuitionHistoryType(it) }
             .flatMap { item ->
                 (item.payment ?: emptyList()).map { payment ->
-                    payment.copy(sourcePaymentTypeId = item.id)
+                    payment.copy(sourcePaymentTypeId = payment.id_payment_type ?: item.id)
                 }
             }
             .sortedByDescending { it.id_semester ?: 0 }
-        val selectedContractPayments = activeSemester
+        val activeMatches = activeSemester
             ?.takeIf { it > 0 }
             ?.let { semesterId -> contractPayments.filter { it.id_semester == semesterId } }
-            ?: contractPayments
+            .orEmpty()
+        val selectedContractPayments = when {
+            activeMatches.isNotEmpty() -> activeMatches
+            else -> contractPayments.firstOrNull()?.id_semester
+                ?.let { latestSemester -> contractPayments.filter { it.id_semester == latestSemester } }
+                ?: contractPayments
+        }
         return TuitionSnapshot(
             allTuitionHistoryPayments = historyPayments,
             currentSemesterContractPayments = selectedContractPayments,
@@ -615,7 +620,7 @@ class MainViewModel : ViewModel() {
             userData = p.loadData("user_data", UserData::class.java)
             profileData = p.loadData("profile_data", StudentInfoResponse::class.java)
             payStatus = p.loadData("pay_status", PayStatusResponse::class.java)
-            verify2FAStatus = p.loadData("verify_2fa_status", Verify2FAResponse::class.java)
+            lsDebt = p.loadList("ls_debt")
             newsList = p.loadList("news_list")
             tuitionDetails = p.loadList("tuition_details")
             contractPaidAmount = p.loadData("contract_paid_amount", Double::class.java)
@@ -652,7 +657,7 @@ class MainViewModel : ViewModel() {
                             userData = roomUserData ?: prefs?.loadData("user_data", UserData::class.java)
                             profileData = roomProfileData ?: prefs?.loadData("profile_data", StudentInfoResponse::class.java)
                             payStatus = roomPayStatus ?: prefs?.loadData("pay_status", PayStatusResponse::class.java)
-                            verify2FAStatus = prefs?.loadData("verify_2fa_status", Verify2FAResponse::class.java)
+                            lsDebt = prefs?.loadList("ls_debt") ?: emptyList()
                             tuitionDetails = prefs?.loadList("tuition_details") ?: emptyList()
                             contractPaidAmount = prefs?.loadData("contract_paid_amount", Double::class.java)
                             contractTotalAmount = prefs?.loadData("contract_total_amount", Double::class.java)
@@ -779,15 +784,37 @@ class MainViewModel : ViewModel() {
         val savedE = loginEmail
         val savedP = loginPass
 
+        // Best-effort server-side token revocation using an isolated request so
+        // switching to a remaining account never races with NetworkClient's token.
+        val tokenToRevoke = prefs?.getToken()
+        if (!tokenToRevoke.isNullOrBlank()) {
+            viewModelScope.launch(Dispatchers.IO) {
+                try {
+                    val req = Request.Builder()
+                        .url("https://api3.myedu.oshsu.kg/api/users/logout")
+                        .post("".toRequestBody("application/json".toMediaTypeOrNull()))
+                        .header("Authorization", "Bearer $tokenToRevoke")
+                        .header("Accept", "application/json")
+                        .header("Referer", "https://myedu.oshsu.kg/")
+                        .header("Origin", "https://myedu.oshsu.kg")
+                        .build()
+                    avatarHttpClient.newCall(req).execute().close()
+                } catch (_: Exception) {}
+            }
+        }
+
         // Remove the current account from AccountManager before clearing prefs
         val activeId = accountManager?.getActiveAccountId()
         if (activeId != null) accountManager?.removeAccount(activeId)
 
         appState = "LOGIN"; currentTab = 0; userData = null; profileData = null; payStatus = null
         newsList = emptyList(); fullSchedule = emptyList(); sessionData = emptyList(); transcriptData = emptyList()
-        verify2FAStatus = null; cachedAvatarUri = null; lsDebt = emptyList()
+        cachedAvatarUri = null; lsDebt = emptyList()
         contractPaidAmount = null; contractTotalAmount = null
-        appContext?.let { File(it.filesDir, "avatar_cache.jpg").delete() }
+        appContext?.let {
+            File(it.filesDir, "avatar_cache.jpg").delete()
+            if (activeId != null) File(it.filesDir, "avatar_cache_$activeId.jpg").delete()
+        }
         prefs?.clearAll(); NetworkClient.cookieJar.clear(); NetworkClient.interceptor.authToken = null
         
         prefs?.saveData("theme_mode_pref", themeMode)
@@ -936,15 +963,10 @@ class MainViewModel : ViewModel() {
                 }
                 profile?.avatar?.let { downloadAndCacheAvatar(it) }
                 
-                try {
-                    val v2fa = NetworkClient.api.verify2FA()
-                    withContext(Dispatchers.Main) { verify2FAStatus = v2fa; prefs?.saveData("verify_2fa_status", v2fa) }
-                } catch (e: Exception) {}
-                
                 if (profile != null) {
                     try { val news = NetworkClient.api.getNews(); withContext(Dispatchers.Main) { newsList = news; prefs?.saveList("news_list", news) } } catch (_: Exception) {}
-                    try { val pay = NetworkClient.api.getPayStatus(); withContext(Dispatchers.Main) { payStatus = pay; prefs?.saveData("pay_status", pay) } } catch (_: Exception) {}
-                    try { val debt = NetworkClient.api.getLsDebt(); withContext(Dispatchers.Main) { lsDebt = debt } } catch (_: Exception) {}
+                    try { val pay = NetworkClient.getPayStatusSafe(); withContext(Dispatchers.Main) { payStatus = pay; prefs?.saveData("pay_status", pay) } } catch (_: Exception) {}
+                    try { val debt = NetworkClient.getLsDebtSafe(); withContext(Dispatchers.Main) { lsDebt = debt; prefs?.saveList("ls_debt", debt) } } catch (_: Exception) {}
                     try {
                         val price = NetworkClient.api.getStudentPrice()
                         val snapshot = buildTuitionSnapshot(price, profile.active_semester)
@@ -1076,7 +1098,11 @@ class MainViewModel : ViewModel() {
         if (semesterId != null) {
             selectedSemesterId = semesterId
         }
-        selectedJournalType = 1 // Reset to Lecture
+        val availableTypes = subject.curricula?.conn_curricula_subjects_list
+            ?.mapNotNull { it.id_subject_type }
+            ?.distinct()
+            .orEmpty()
+        selectedJournalType = availableTypes.firstOrNull() ?: 1
         showJournalSheet = true
         fetchJournal()
     }
@@ -1109,10 +1135,10 @@ class MainViewModel : ViewModel() {
                 val activeSemester = profileData?.active_semester ?: semesterId
                 val currentActiveYear = AcademicYearHelper.getDefaultActiveYearId()
                 val semesterDiff = activeSemester - semesterId
-                val yearOffset = semesterDiff / 2  // 2 semesters per year
-                val eduYearId = currentActiveYear - yearOffset
+                val yearOffset = semesterDiff / 2  // fallback estimate if curricula.id_edu_year is absent
+                val eduYearId = subject.curricula?.id_edu_year ?: (currentActiveYear - yearOffset)
                 
-                DebugLogger.log("JOURNAL", "Fetching journal: curricula=$curriculaId, semester=$semesterId, type=$selectedJournalType, year=$eduYearId (active=$activeSemester, offset=$yearOffset)")
+                DebugLogger.log("JOURNAL", "Fetching journal: curricula=$curriculaId, semester=$semesterId, type=$selectedJournalType, year=$eduYearId (fromCurricula=${subject.curricula?.id_edu_year != null})")
                 
                 val journal = NetworkClient.api.getJournal(
                     idCurricula = curriculaId,

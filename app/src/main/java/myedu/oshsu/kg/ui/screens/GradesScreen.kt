@@ -116,6 +116,7 @@ fun GradesScreen(vm: MainViewModel) {
                                 p1 = sub.marklist?.point1,
                                 p2 = sub.marklist?.point2,
                                 exam = sub.marklist?.finalScore,
+                                extra = sub.marklist?.getExtraTotal()?.takeIf { it > 0.0 },
                                 total = sub.marklist?.total,
                                 updatedAt = sub.marklist?.updated_at,
                                 graphic = sub.graphic,
@@ -268,6 +269,7 @@ fun GradeItemCard(
     p1: Double?,
     p2: Double?,
     exam: Double?,
+    extra: Double? = null,
     total: Double?,
     updatedAt: String?,
     graphic: GraphicInfo?,
@@ -337,6 +339,9 @@ fun GradeItemCard(
                 ScoreColumn(stringResource(R.string.m1), p1)
                 ScoreColumn(stringResource(R.string.m2), p2)
                 ScoreColumn(stringResource(R.string.exam_short), exam)
+                if (extra != null && extra > 0.0) {
+                    ScoreColumn("+", extra)
+                }
 
                 Column(horizontalAlignment = Alignment.End) {
                     Text(
@@ -469,11 +474,20 @@ fun JournalContent(vm: MainViewModel) {
                 .padding(bottom = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            val types = listOf(
+            val allTypes = listOf(
                 1 to R.string.type_lecture,
                 2 to R.string.type_practice,
                 3 to R.string.type_lab
             )
+            val availableTypeIds = subject?.curricula?.conn_curricula_subjects_list
+                ?.mapNotNull { it.id_subject_type }
+                ?.toSet()
+                .orEmpty()
+            val types = if (availableTypeIds.isNotEmpty()) {
+                allTypes.filter { it.first in availableTypeIds }.ifEmpty { allTypes }
+            } else {
+                allTypes
+            }
             
             types.forEach { (typeId, labelRes) ->
                 FilterChip(

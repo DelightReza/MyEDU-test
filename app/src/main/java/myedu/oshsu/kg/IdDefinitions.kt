@@ -9,7 +9,6 @@ object IdDefinitions {
     var oblasts: Map<Int, DictionaryItem> = emptyMap()
     var regions: Map<Int, DictionaryItem> = emptyMap()
     var nationalities: Map<Int, DictionaryItem> = emptyMap()
-    var schools: Map<Int, DictionaryItem> = emptyMap()
     var genders: Map<Int, DictionaryItem> = emptyMap()
     var periods: Map<Int, PeriodItem> = emptyMap()
     
@@ -22,7 +21,6 @@ object IdDefinitions {
             oblasts = safeCall { NetworkClient.api.getOblasts() }.associateBy { it.id }
             regions = safeCall { NetworkClient.api.getRegions() }.associateBy { it.id }
             nationalities = safeCall { NetworkClient.api.getNationalities() }.associateBy { it.id }
-            schools = safeCall { NetworkClient.api.getSchools() }.associateBy { it.id }
             genders = safeCall { NetworkClient.api.getGenders() }.associateBy { it.id }
             periods = safeCall { NetworkClient.api.getPeriods() }.associateBy { it.id }
             isLoaded = true

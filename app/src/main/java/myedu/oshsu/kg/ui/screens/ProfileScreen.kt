@@ -180,7 +180,7 @@ fun ProfileScreen(vm: MainViewModel) {
 
             Spacer(Modifier.height(32.dp))
 
-            if (pay != null) {
+            if (pay != null || vm.tuitionDetails.isNotEmpty()) {
                 ThemedCard(
                     modifier = Modifier.fillMaxWidth(), 
                     glassmorphismEnabled = vm.glassmorphismEnabled,
@@ -196,13 +196,13 @@ fun ProfileScreen(vm: MainViewModel) {
                             Icon(Icons.Outlined.Payments, null, tint = MaterialTheme.colorScheme.primary) 
                         }
                         Spacer(Modifier.height(12.dp))
-                        val contractDisplayedPaidAmount = vm.contractPaidAmount ?: pay.paid_summa ?: 0.0
-                        val contractDisplayedTotalAmount = vm.contractTotalAmount ?: pay.need_summa ?: 0.0
+                        val contractDisplayedPaidAmount = vm.contractPaidAmount ?: pay?.paid_summa ?: 0.0
+                        val contractDisplayedTotalAmount = vm.contractTotalAmount ?: pay?.need_summa ?: 0.0
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Column { Text(stringResource(R.string.paid), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant); Text("${contractDisplayedPaidAmount.toInt()} ${stringResource(R.string.currency_kgs)}", style = MaterialTheme.typography.titleMedium, color = Color(0xFF00FF88)) }; Column(horizontalAlignment = Alignment.End) { Text(stringResource(R.string.total), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant); Text("${contractDisplayedTotalAmount.toInt()} ${stringResource(R.string.currency_kgs)}", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface) } }
                         
                         val lsDebts = vm.lsDebt.filter { it.getDebt() > 0 }
                         val lsDebtTotal = lsDebts.sumOf { it.getDebt() }
-                        val residualDebt = pay.getDebt() - lsDebtTotal
+                        val residualDebt = (pay?.getDebt() ?: (contractDisplayedTotalAmount - contractDisplayedPaidAmount)) - lsDebtTotal
                         if (residualDebt > 0) { Spacer(Modifier.height(8.dp)); HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant); Spacer(Modifier.height(8.dp)); Text(stringResource(R.string.remaining, residualDebt.toInt()), color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold) }
                         
                         if (lsDebts.isNotEmpty()) {
@@ -238,7 +238,7 @@ fun ProfileScreen(vm: MainViewModel) {
                         
                         // Combine warnings from Pay API and Profile Data
                         val combinedWarnings = remember(pay, profile) {
-                            val list = pay.access_message?.toMutableList() ?: mutableListOf()
+                            val list = pay?.access_message?.toMutableList() ?: mutableListOf()
                             
                             // Check Library Debt from Profile (if not already reported by API)
                             if (profile?.is_library_debt == true) {

@@ -110,7 +110,6 @@ class ReferenceJsFetcher(private val context: Context) {
             val stampJsValue = "\"${getStampOrPlaceholder()}\"" 
             linkModule("Signed", "S", "Signed_Fallback", stampJsValue)            
             
-            linkModule("LicenseYear", "L", "LicenseYear_Fallback", "[]")    
             linkModule("SpecialityLincense", "S", "SpecLic_Fallback", "{}") 
             linkModule("DocumentLink", "DEFAULT_OR_NAMED", "DocLink_Fallback", "{}") 
             linkModule("ru", "r", "Ru_Fallback", "{}")                      
