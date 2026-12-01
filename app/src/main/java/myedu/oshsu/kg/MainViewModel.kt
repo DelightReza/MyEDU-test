@@ -39,8 +39,8 @@ class MainViewModel : ViewModel() {
     private data class TuitionSnapshot(
         val allTuitionHistoryPayments: List<PaymentDetail>,
         val currentSemesterContractPayments: List<PaymentDetail>,
-        val contractPaid: Double,
-        val contractTotal: Double
+        val contractPaid: Double?,
+        val contractTotal: Double?
     )
 
     var appState by mutableStateOf("STARTUP")
@@ -94,6 +94,24 @@ class MainViewModel : ViewModel() {
     var profileData by mutableStateOf<StudentInfoResponse?>(null)
     var payStatus by mutableStateOf<PayStatusResponse?>(null)
     var newsList by mutableStateOf<List<NewsItem>>(emptyList())
+
+    val isActiveStudent: Boolean
+        get() = profileData?.studentMovement?.movement_info?.is_student
+            ?: userData?.is_student
+            ?: true
+
+    val isGraduated: Boolean
+        get() {
+            if (isActiveStudent) return false
+            val movInfo = profileData?.studentMovement?.movement_info
+            val names = listOfNotNull(movInfo?.name_ru, movInfo?.name_en, movInfo?.name_kg)
+            return movInfo?.id == 7 || names.any { n ->
+                n.contains("окончил", ignoreCase = true) ||
+                n.contains("выпуск", ignoreCase = true) ||
+                n.contains("graduat", ignoreCase = true) ||
+                n.contains("бүтүр", ignoreCase = true)
+            }
+        }
 
     // --- TUITION STATE ---
     var showTuitionSheet by mutableStateOf(false)
@@ -401,17 +419,11 @@ class MainViewModel : ViewModel() {
             ?.takeIf { it > 0 }
             ?.let { semesterId -> contractPayments.filter { it.id_semester == semesterId } }
             .orEmpty()
-        val selectedContractPayments = when {
-            activeMatches.isNotEmpty() -> activeMatches
-            else -> contractPayments.firstOrNull()?.id_semester
-                ?.let { latestSemester -> contractPayments.filter { it.id_semester == latestSemester } }
-                ?: contractPayments
-        }
         return TuitionSnapshot(
             allTuitionHistoryPayments = historyPayments,
-            currentSemesterContractPayments = selectedContractPayments,
-            contractPaid = selectedContractPayments.sumOf { it.paid ?: 0.0 },
-            contractTotal = selectedContractPayments.sumOf { it.total ?: 0.0 }
+            currentSemesterContractPayments = activeMatches,
+            contractPaid = activeMatches.takeIf { it.isNotEmpty() }?.sumOf { it.paid ?: 0.0 },
+            contractTotal = activeMatches.takeIf { it.isNotEmpty() }?.sumOf { it.total ?: 0.0 }
         )
     }
 
@@ -979,7 +991,18 @@ class MainViewModel : ViewModel() {
                     } catch (e: Exception) {
                         DebugLogger.log("TUITION", "Failed to refresh tuition snapshot: ${e.message}")
                     }
-                    loadScheduleNetwork(profile)
+                    if (isGraduated) {
+                        withContext(Dispatchers.Main) {
+                            fullSchedule = emptyList()
+                            todayClasses = emptyList()
+                            determinedStream = null
+                            determinedGroup = null
+                            if (currentTab == 1) currentTab = 0
+                            prefs?.saveList("schedule_list", emptyList<ScheduleItem>())
+                        }
+                    } else {
+                        loadScheduleNetwork(profile)
+                    }
                     fetchSession(profile)
                 }
                 lastRefreshTime = System.currentTimeMillis()

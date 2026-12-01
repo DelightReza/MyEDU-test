@@ -190,7 +190,8 @@ data class MovementType(
     val name_ru: String?,
     val name_en: String?,
     val name_kg: String?,
-    val is_student: Boolean?
+    val is_student: Boolean?,
+    val id: Int? = null
 ) {
     fun getName(lang: String): String = when (lang) {
         "ky" -> name_kg ?: name_ru ?: "-"
@@ -583,12 +584,19 @@ object NetworkClient {
         return lenientGson.fromJson(raw, PayStatusResponse::class.java)
     }
 
-    /** Safely fetches tuition debts, returning an empty list when the API responds with an empty 200 body. */
+    /** Safely fetches tuition debts, returning an empty list when the API responds with an empty or header-prefixed body. */
     suspend fun getLsDebtSafe(): List<LsDebtItem> {
         val raw = api.getLsDebtRaw().string().trim()
         if (raw.isEmpty() || raw == "null") return emptyList()
+        val json = if (raw.startsWith("[")) {
+            raw
+        } else {
+            val start = raw.indexOf('[')
+            val end = raw.lastIndexOf(']')
+            if (start >= 0 && end > start) raw.substring(start, end + 1) else return emptyList()
+        }
         val type = object : com.google.gson.reflect.TypeToken<List<LsDebtItem>>() {}.type
-        return lenientGson.fromJson(raw, type) ?: emptyList()
+        return lenientGson.fromJson(json, type) ?: emptyList()
     }
 
     val githubApi: GitHubApi = Retrofit.Builder().baseUrl("https://api.github.com/")
