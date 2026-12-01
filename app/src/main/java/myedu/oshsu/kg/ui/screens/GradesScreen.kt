@@ -468,32 +468,42 @@ fun JournalContent(vm: MainViewModel) {
         )
         
         // Type Filter Chips
-        Row(
+        val lectureLabel = stringResource(R.string.type_lecture)
+        val practiceLabel = stringResource(R.string.type_practice)
+        val labLabel = stringResource(R.string.type_lab)
+        val defaultTypes = listOf(
+            1 to lectureLabel,
+            2 to practiceLabel,
+            3 to labLabel
+        )
+        val availableTypes = subject?.curricula?.conn_curricula_subjects_list
+            ?.mapNotNull { conn ->
+                val typeId = conn.id_subject_type ?: return@mapNotNull null
+                val label = when (typeId) {
+                    1 -> lectureLabel
+                    2 -> practiceLabel
+                    3 -> labLabel
+                    else -> conn.name_subject_type?.get(vm.language)
+                        ?.takeIf { it.isNotBlank() && it != "Unknown" }
+                        ?: "#$typeId"
+                }
+                typeId to label
+            }
+            ?.distinctBy { it.first }
+            .orEmpty()
+        val types = availableTypes.ifEmpty { defaultTypes }
+
+        LazyRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(bottom = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            val allTypes = listOf(
-                1 to R.string.type_lecture,
-                2 to R.string.type_practice,
-                3 to R.string.type_lab
-            )
-            val availableTypeIds = subject?.curricula?.conn_curricula_subjects_list
-                ?.mapNotNull { it.id_subject_type }
-                ?.toSet()
-                .orEmpty()
-            val types = if (availableTypeIds.isNotEmpty()) {
-                allTypes.filter { it.first in availableTypeIds }.ifEmpty { allTypes }
-            } else {
-                allTypes
-            }
-            
-            types.forEach { (typeId, labelRes) ->
+            items(types) { (typeId, label) ->
                 FilterChip(
                     selected = vm.selectedJournalType == typeId,
                     onClick = { vm.changeJournalType(typeId) },
-                    label = { Text(stringResource(labelRes)) },
+                    label = { Text(label) },
                     colors = FilterChipDefaults.filterChipColors(
                         selectedContainerColor = MaterialTheme.colorScheme.primary,
                         selectedLabelColor = MaterialTheme.colorScheme.onPrimary

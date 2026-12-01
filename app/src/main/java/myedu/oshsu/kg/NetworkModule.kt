@@ -258,8 +258,8 @@ data class ScheduleItem(
     val classroom: ClassroomObj?,
     val stream: StreamObj?,
     val typeWeek: Int? = null,
-    val begin_week: Int? = null,
-    val end_week: Int? = null
+    val begin_week: String? = null,
+    val end_week: String? = null
 )
 data class StreamObj(val id: Int, val numeric: Int?)
 data class ClassroomObj(val building: BuildingObj?)
@@ -301,7 +301,7 @@ data class PaymentDetail(
     val sourcePaymentTypeId: Int? = null,
     val discount: Double? = null,
     val tariff_name: String? = null,
-    val credit: Double? = null,
+    val credit: String? = null,
     val id_payment_type: Int? = null
 ) {
     fun getRemaining(): Double = (total ?: 0.0) - (paid ?: 0.0)
@@ -393,7 +393,7 @@ data class PaymentTypeItem(
 // --- INTERFACES ---
 interface OshSuApi {
     @POST("api/login") suspend fun login(@Body request: LoginRequest): LoginResponse
-    @POST("api/users/logout") suspend fun logout(): ResponseBody
+    @POST("api/users/logout") suspend fun logout(@Header("Authorization") authHeader: String): ResponseBody
     @GET("api/user") suspend fun getUser(): UserResponse
     @GET("api/studentinfo") suspend fun getProfile(): StudentInfoResponse
     @GET("api/control/regulations/eduyear") suspend fun getYears(): List<EduYear>
@@ -451,7 +451,9 @@ class WindowsInterceptor : Interceptor {
             .header("Accept", "application/json, text/plain, */*")
             .header("Referer", "https://myedu.oshsu.kg/")
             .header("Origin", "https://myedu.oshsu.kg") 
-        if (authToken != null) builder.header("Authorization", "Bearer $authToken")
+        if (authToken != null && chain.request().header("Authorization") == null) {
+            builder.header("Authorization", "Bearer $authToken")
+        }
         return chain.proceed(builder.build())
     }
 }

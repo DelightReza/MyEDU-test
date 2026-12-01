@@ -242,10 +242,10 @@ class MainViewModel : ViewModel() {
     }
 
     private fun loadDictionaries() {
-        if (areDictionariesLoaded) return
+        if (IdDefinitions.isLoaded) return
         viewModelScope.launch {
             IdDefinitions.loadAll()
-            areDictionariesLoaded = true
+            areDictionariesLoaded = IdDefinitions.isLoaded
         }
     }
 
@@ -271,7 +271,7 @@ class MainViewModel : ViewModel() {
 
     suspend fun getFreshPersonalInfo(retry: Boolean = true): Pair<UserData?, StudentInfoResponse?> = withContext(Dispatchers.IO) {
         IdDefinitions.loadAll()
-        withContext(Dispatchers.Main) { areDictionariesLoaded = true }
+        withContext(Dispatchers.Main) { areDictionariesLoaded = IdDefinitions.isLoaded }
 
         try {
             val u = NetworkClient.api.getUser().user
@@ -784,21 +784,13 @@ class MainViewModel : ViewModel() {
         val savedE = loginEmail
         val savedP = loginPass
 
-        // Best-effort server-side token revocation using an isolated request so
-        // switching to a remaining account never races with NetworkClient's token.
+        // Best-effort server-side token revocation with an explicit Authorization header
+        // so switching to a remaining account never races with NetworkClient's active token.
         val tokenToRevoke = prefs?.getToken()
         if (!tokenToRevoke.isNullOrBlank()) {
             viewModelScope.launch(Dispatchers.IO) {
                 try {
-                    val req = Request.Builder()
-                        .url("https://api3.myedu.oshsu.kg/api/users/logout")
-                        .post("".toRequestBody("application/json".toMediaTypeOrNull()))
-                        .header("Authorization", "Bearer $tokenToRevoke")
-                        .header("Accept", "application/json")
-                        .header("Referer", "https://myedu.oshsu.kg/")
-                        .header("Origin", "https://myedu.oshsu.kg")
-                        .build()
-                    avatarHttpClient.newCall(req).execute().close()
+                    NetworkClient.api.logout("Bearer $tokenToRevoke").close()
                 } catch (_: Exception) {}
             }
         }
@@ -962,6 +954,12 @@ class MainViewModel : ViewModel() {
                     prefs?.saveData("user_data", user); prefs?.saveData("profile_data", profile)
                 }
                 profile?.avatar?.let { downloadAndCacheAvatar(it) }
+                if (!IdDefinitions.isLoaded) {
+                    try {
+                        IdDefinitions.loadAll()
+                        withContext(Dispatchers.Main) { areDictionariesLoaded = IdDefinitions.isLoaded }
+                    } catch (_: Exception) {}
+                }
                 
                 if (profile != null) {
                     try { val news = NetworkClient.api.getNews(); withContext(Dispatchers.Main) { newsList = news; prefs?.saveList("news_list", news) } } catch (_: Exception) {}

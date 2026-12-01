@@ -100,11 +100,15 @@ fun ClassDetailsSheet(vm: MainViewModel, item: ScheduleItem) {
             Spacer(Modifier.height(8.dp))
             ThemedCard(modifier = Modifier.fillMaxWidth(), glassmorphismEnabled = vm.glassmorphismEnabled) {
                 if (subjectGrades != null) {
+                    val extraScore = subjectGrades.marklist?.getExtraTotal()?.takeIf { it > 0.0 }
                     Column { 
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { 
                             ScoreColumn(stringResource(R.string.m1), subjectGrades.marklist?.point1)
                             ScoreColumn(stringResource(R.string.m2), subjectGrades.marklist?.point2)
                             ScoreColumn(stringResource(R.string.exam_short), subjectGrades.marklist?.finalScore)
+                            if (extraScore != null) {
+                                ScoreColumn("+", extraScore)
+                            }
                             ScoreColumn(stringResource(R.string.total_short), subjectGrades.marklist?.total, true) 
                         } 
                     }
